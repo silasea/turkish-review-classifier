@@ -821,3 +821,188 @@ The following limitations remain after Week 6:
 - The application has not been containerised, so it has not been verified to run in a clean environment.
 
 **Planned work for Week 7:** Containerise the application with Docker, keep `requirements.txt` current, and verify that another developer can install, run and test the project from the documented instructions in a clean environment.
+
+## 43. Week 7 Integration and Reproducibility Overview
+
+Week 6 established that the system behaves correctly on the development machine. Week 7 asked a different question: can another developer obtain this repository and run it. A project that works where it was written proves that the logic is sound in that environment; it does not prove that the environment itself can be recreated elsewhere.
+
+The work of this week therefore had three parts. The dependency list was rewritten so that it describes what the project actually needs. The installation procedure was documented with the versions it was verified against. The whole procedure was then carried out from scratch in a clean environment, and the problems that surfaced were corrected.
+
+Section 13 planned Docker containerisation for this week. Docker was not used. The Week 7 requirements state that containerisation is not mandatory, and the reproducibility goal was met without it: a pinned dependency list and a verified installation procedure let a new environment reach a working service. Containerisation would add a second, heavier route to the same outcome, and the time was spent on verifying the simple route instead. This is recorded as a deviation from the original plan rather than as a completed task.
+
+## 44. Reproducibility Requirements
+
+The following table documents what is needed to run the project. The versions listed are those the project was verified against, not the newest available.
+
+| Requirement      | Value                 | Notes                                                                                   |
+| ---------------- | --------------------- | --------------------------------------------------------------------------------------- |
+| Language         | Python 3.11.7         | Required by the selected NLP and machine learning libraries.                            |
+| Dependency file  | `requirements.txt`    | Pinned versions; see Section 44.1.                                                      |
+| Hardware         | Any CPU               | No GPU is needed for inference. A GPU is required only to retrain the fine-tuned model. |
+| Disk space       | Approximately 2.5 GB  | Dependencies take about 2 GB; the fine-tuned model adds 423 MB.                         |
+| Operating system | Windows 11 (verified) | The documented commands include Linux and macOS equivalents, which were not verified.   |
+| Configuration    | `src/config.py`       | Model selection, file paths and input limits. No environment variables are used.        |
+| Database setup   | None                  | SQLite creates the database file on first run.                                          |
+| Credentials      | None                  | The service uses no API keys, tokens or accounts, so none appear in the repository.     |
+
+### 44.1 Rewriting the Dependency List
+
+Until this week `requirements.txt` was the output of `pip freeze`: 157 lines listing every package present in the development environment, including the whole Jupyter stack and every indirect dependency. Two problems follow from that.
+
+The first is that the file does not describe the project. A reader cannot tell which packages the code imports and which are incidental, and neither can the student maintaining it.
+
+The second is that the file could not be installed at all. `pip freeze` recorded the PyTorch version as `torch==2.15.0+cpu`. The `+cpu` suffix identifies the CPU-only build, which is published on PyTorch's own package index and not on PyPI. Any installation from this file on another machine would stop with `No matching distribution found for torch==2.15.0+cpu`. This was found by reading the file rather than by a failed installation, because the development environment already had the package and never needed to resolve it.
+
+The file was rewritten to list the twelve packages the project uses directly, grouped by purpose, with the PyTorch index declared at the top:
+
+```
+--extra-index-url https://download.pytorch.org/whl/cpu
+```
+
+The CPU build is a deliberate choice rather than a convenience. Inference processes one review per request and does not benefit from a GPU, and the CPU wheel is a fraction of the size of the CUDA build. The decision and its reason are recorded in the file itself, so that a reader does not have to infer them.
+
+## 45. Installation Procedure
+
+The procedure below is the one carried out and verified in Section 46. It is also the procedure documented in the repository README.
+
+**1. Clone the repository.**
+
+```bash
+git clone https://github.com/silasea/turkish-review-classifier.git
+cd turkish-review-classifier
+```
+
+**2. Create and activate a virtual environment.**
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+source .venv/bin/activate       # Linux / macOS
+```
+
+**3. Install the dependencies.**
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+**4. Prepare a model.** Trained models are not stored in the repository because of their size, so a new installation has no model until one is provided. Either run `notebooks/baseline.ipynb` to train the baseline on CPU, or place a fine-tuned BERTurk export in `models/berturk-sentiment/` and set `ACTIVE_MODEL` in `src/config.py` accordingly.
+
+**5. Start the service.**
+
+```bash
+uvicorn api:app --reload --app-dir src
+```
+
+**6. Run the tests.**
+
+```bash
+pytest -v
+```
+
+## 46. Clean-Environment Reproducibility Test
+
+The Week 7 requirements ask for a peer to follow the instructions. No peer was available, so the test was carried out from a clean environment on the same machine, and this limitation is recorded here. The repository was cloned fresh into `C:\clean-test`, outside the development folder and outside the synchronised OneDrive directory, and a new virtual environment was created. Nothing was copied from the development environment except the trained model, which the repository does not distribute.
+
+| ID  | Operation            | Expected result          | Actual result                                                                                                         | Status                                      |
+| --- | -------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| R01 | Clone repository     | Repository downloaded    | 195 objects received, 2.95 MiB                                                                                        | Pass                                        |
+| R02 | Install dependencies | Installation completes   | Completed, including `torch-2.15.0+cpu` from the declared index                                                       | Pass                                        |
+| R03 | Configure system     | Required settings work   | Defaults in `src/config.py` needed no change; the trained model had to be placed in `models/` as documented           | Pass                                        |
+| R04 | Build / start        | System starts correctly  | Failed on the first attempt with no model present; started correctly once the model was placed                        | Pass, after the documented preparation step |
+| R05 | Main use case        | Expected output produced | `POST /predict` returned HTTP 200 with `{"sentiment": "Positive", "model_name": "berturk-finetuned", "stored": true}` | Pass                                        |
+| R06 | Run tests            | Expected tests execute   | 21 tests passed in 1.16 s, with no model present                                                                      | Pass                                        |
+
+**Date:** 29.11.2026 · **Environment:** Windows 11, Python 3.11.7, fresh virtual environment at `C:\clean-test\turkish-review-classifier` · **Repository commit:** `2def775` · **Tester:** the author.
+
+![Clean installation](../evidence/week-07/01-clean-install.png)
+
+**Figure 7.1:** Dependency installation in the clean environment, ending with `Successfully installed` and listing `torch-2.15.0+cpu`. This confirms that the rewritten `requirements.txt` resolves on a machine that does not already have the packages.
+
+![Tests in the clean clone](../evidence/week-07/02-clean-clone-tests.png)
+
+**Figure 7.2:** The test suite running in the clean clone immediately after installation, with no model present and no further configuration. The API tests substitute a stand-in for the model, as described in Section 37.3, which is why they do not depend on a trained model being available.
+
+![Missing model error](../evidence/week-07/03-missing-model-error.png)
+
+**Figure 7.3:** The service refusing to start in the clean environment because no model had been prepared. The error names the expected path and the action required. This is the `ModelLoadError` added in Week 5 (Section 28), and R04 is the first occasion on which its value was demonstrated rather than asserted.
+
+![Service running](../evidence/week-07/04-service-running.png)
+
+**Figure 7.4:** The service running in the clean environment after the model was placed, showing startup completion and a successful `POST /predict` request.
+
+![Prediction in the clean environment](../evidence/week-07/05-prediction-clean-env.png)
+
+**Figure 7.5:** The response to a Turkish review submitted through the interactive documentation in the clean environment: HTTP 200, the predicted class, the active model name and confirmation that the result was stored.
+
+### 46.1 What the Test Established
+
+R02 is the result that matters most. The dependency problem described in Section 44.1 was found by inspection, and R02 is the evidence that the correction works: a machine without the packages resolved and installed them from the rewritten file.
+
+R06 is the second. A clean clone passes the full test suite immediately after installation, with no model, no database and no configuration. This follows from the design decision recorded in Section 41 — supplying a stand-in for the model through dependency injection — and it means that anyone obtaining this repository can verify the API's behaviour before committing to a model download or a training run.
+
+R04 is the most informative failure. The service would not start, and the message said why and what to do. Section 26 recorded as a limitation that trained models are not distributed with the repository; R04 shows that the limitation is handled rather than merely acknowledged.
+
+## 47. Problems Found and Corrections
+
+Two problems were found. Neither was found by a test failing: the first was found by reading a file, the second by using the running service.
+
+### 47.1 The Dependency File Could Not Be Installed
+
+**Problem:** `requirements.txt` contained `torch==2.15.0+cpu`, a version that does not exist on PyPI. Installing from the file on any machine without that package already present would have failed.
+
+**Diagnosis:** `pip freeze` records the exact version string of the installed package. The CPU build carries the `+cpu` local version suffix and is distributed from PyTorch's own index, which the file did not mention.
+
+**Correction:** The file was rewritten as described in Section 44.1, with the PyTorch index declared and only direct dependencies listed.
+
+**Retest:** R02. Installation completed in the clean environment.
+
+**Commit:** `2def775` — deps: replace frozen dependency list with a curated requirements.txt
+
+### 47.2 The Service Root Returned HTTP 404
+
+**Problem:** Opening `http://127.0.0.1:8000` in a browser returned HTTP 404. The service was running correctly, but a first-time user had no indication of that and no route to the endpoints.
+
+**Diagnosis:** The application defined `/predict` and `/history` and nothing at `/`. During development this was never noticed, because the documentation page was always opened directly at `/docs`. It surfaced in the clean-environment test, where the service address was opened as a new user would open it. The server log in Figure 7.4 records the three `404 Not Found` responses that preceded the correction.
+
+**Correction:** A root route was added that redirects to `/docs`. Four lines, and the endpoints themselves are unchanged.
+
+**Retest:** A new test, T22, asserts that `GET /` returns HTTP 307 with `location: /docs`. The suite now contains 22 tests and all pass.
+
+**Commit:** `6b2c49a` — fix: redirect the service root to the API documentation
+
+![Tests after the correction](../evidence/week-07/06-tests-after-fix.png)
+
+**Figure 7.6:** The test suite after the correction: 22 tests, including T22, all passing.
+
+### 47.3 Documentation Corrections
+
+The clean-environment test also showed what the README did not say. The activation command was given for Windows only; prerequisites and versions were not stated; and there was no record of what a failed installation looks like. The README now documents prerequisites with versions, gives activation commands for all three platforms, shows the expected output of each command, and lists five installation problems with their causes and fixes — including the two found this week.
+
+**Commit:** `30f3768` — docs: document prerequisites, verified installation steps and common problems
+
+## 48. Development Process — Stage 5
+
+| Field                     | Entry                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Date                      | 29.11.2026                                                                                                                                                                                                                                                                                                                                                        |
+| Objective                 | Make the integrated system installable and runnable by another developer from the repository and its documentation alone.                                                                                                                                                                                                                                         |
+| Integrated components     | The components built in Weeks 4 to 6 — the model layer, the FastAPI service, SQLite storage and the test suite — were exercised together through a complete use case in an environment built from scratch.                                                                                                                                                        |
+| Technical decision        | Reproducibility was provided through a pinned, curated dependency list and a verified installation procedure rather than through containerisation, which the Week 7 requirements state is not mandatory. The CPU build of PyTorch is pinned deliberately: inference is single-request and does not use a GPU.                                                     |
+| Problem and solution      | The dependency file recorded `torch==2.15.0+cpu`, which PyPI does not serve, so installation elsewhere would have failed; the file was rewritten with the PyTorch index declared and only direct dependencies listed. The service root returned HTTP 404, leaving a first-time user with no entry point; a redirect to `/docs` was added and covered by test T22. |
+| Evidence and test results | `evidence/week-07/01` to `06`; reproducibility table R01–R06 in Section 46, all six steps Pass; test suite 22 passed.                                                                                                                                                                                                                                             |
+| GitHub commit links       | `2def775` — deps: replace frozen dependency list with a curated requirements.txt<br>`6b2c49a` — fix: redirect the service root to the API documentation<br>`30f3768` — docs: document prerequisites, verified installation steps and common problems                                                                                                              |
+| Limitations and next step | The procedure was verified by the author in a clean environment rather than by a peer, and only on Windows. NFR-01 has still not been measured. Week 8: complete the report, finalise the architecture diagram against the implemented system, and bring the README to portfolio standard.                                                                        |
+
+## 49. Current Limitations and Next Steps (Week 7)
+
+The following limitations remain after Week 7:
+
+- The reproducibility test was carried out by the author in a clean environment, not by another developer. A second person following the same instructions could find gaps that the author, knowing the project, does not notice.
+- Only Windows was verified. The Linux and macOS activation commands are documented but untested, and the pinned `torch==2.15.0+cpu` has no equivalent on macOS.
+- NFR-01, a prediction within 2 seconds, remains unmeasured. The requirement states how it should be verified — response time across 30 individual requests — and that measurement has not been performed. This is the clearest open gap between a stated requirement and its evidence.
+- Trained models are not distributed with the repository, so a new installation cannot produce a prediction until a model is trained or supplied. The step is documented and the service reports it clearly, but it remains a manual prerequisite.
+- Neutral precision is 0.529 on the test set. RISK-01 is reduced but not resolved.
+- There is no user interface; the service is used through its interactive documentation.
+
+**Planned work for Week 8:** Complete the report with the Limitations, Conclusion and Future Work chapters; verify that requirements, architecture, implementation and results describe the system as it now exists; update the architecture diagram to match the integrated system; and bring the README to the standard of a portfolio entry. Measuring NFR-01 is the first task, so that the final report does not carry an unverified requirement.
