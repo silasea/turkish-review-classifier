@@ -3,6 +3,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 import config
@@ -36,6 +37,18 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Turkish Review Classifier", lifespan=lifespan)
+
+
+@app.get("/", include_in_schema=False)
+def root():
+    """Send visitors from the service root to the interactive documentation.
+
+    Without this, opening the service address in a browser returns HTTP 404,
+    which gives a new user no indication that the service is running or where
+    the endpoints are. This was observed during the Week 7 clean-environment
+    test.
+    """
+    return RedirectResponse(url="/docs")
 
 
 class ReviewRequest(BaseModel):

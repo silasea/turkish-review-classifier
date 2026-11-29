@@ -3,6 +3,21 @@
 import config
 
 
+# --- service root ------------------------------------------------------------
+
+
+def test_root_redirects_to_the_documentation(client):
+    """T22 - opening the service root sends the user to the API documentation.
+
+    The clean-environment test in Week 7 showed that the root path returned
+    HTTP 404, which told a first-time user nothing.
+    """
+    response = client.get("/", follow_redirects=False)
+
+    assert response.status_code == 307
+    assert response.headers["location"] == "/docs"
+
+
 # --- /predict: valid input (FR-01, FR-02, FR-03, FR-05) ---------------------
 
 
