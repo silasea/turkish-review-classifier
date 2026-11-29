@@ -232,6 +232,7 @@ The suite covers the database layer, both endpoints, input validation and bounda
 | `Attribute "app" not found in module "api"` | `uvicorn` was run without `--app-dir src`. | Use the command given in **Running the Project**. |
 | HTTP 404 at `http://127.0.0.1:8000` | A version earlier than Week 7, where the root path had no route. | Update to the current version, or go to `/docs` directly. |
 | `pip` is not recognised, or packages install outside the project | The virtual environment is not active. | Re-run the activation command; the prompt should start with `(.venv)`. |
+| `No matching distribution found for torch==2.15.0+cpu` on macOS | macOS has no separate CPU wheel, so the `+cpu` suffix does not exist for that platform. | Change the line to `torch==2.15.0` in `requirements.txt`. The macOS wheels on PyPI are CPU-only already. |
 
 ## Current Status
 

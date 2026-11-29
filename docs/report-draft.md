@@ -233,7 +233,7 @@ In this scenario the Model Layer is not called, no sentiment prediction is gener
 | NFR-01 | Return a sentiment prediction within 2 seconds for a single review of up to 500 characters, excluding initial model loading. | Model Layer and FastAPI REST API. The selected model will be loaded into memory and kept available for subsequent requests instead of being reloaded for every prediction. |
 | NFR-02 | Achieve a macro-F1 score of at least 0.75 on a held-out test set containing all three sentiment classes.                     | Model Layer. Both classification models will be evaluated using the same held-out test set, and macro-F1 will guide model selection.                                       |
 
-The macro-F1 value stated in NFR-02 is a project target rather than a measured result. The two-second limit in NFR-01 excludes the initial model loading time.
+The macro-F1 value stated in NFR-02 is a project target rather than a measured result. The two-second limit in NFR-01 excludes the initial model loading time. The 500-character figure in NFR-01 and the 5000-character limit enforced by the service are separate quantities: 500 characters is the length up to which the response-time target applies, while 5000 characters is the maximum input the API accepts at all, configured as `MAX_REVIEW_LENGTH` in Section 28 and covered by tests T14 and T15. A review between the two lengths is accepted and classified, but is outside the range for which the two-second target was stated.
 
 ## 17. Technology Selection
 
