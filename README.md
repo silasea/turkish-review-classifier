@@ -26,8 +26,7 @@ The target users are e-commerce businesses, online retailers, customer experienc
 | PyTorch                   | In use  | Fine-tuning and inference for the transformer model   |
 | FastAPI + uvicorn         | In use  | REST API and interactive documentation                |
 | SQLite                    | In use  | Local storage of analysis results                     |
-| pytest                    | In use  | Automated test suite (21 tests)                       |
-| Docker                    | Planned | Containerization (Week 7)                             |
+| pytest                    | In use  | Automated test suite (22 tests)                       |
 
 ## Scope Limitations
 
@@ -49,11 +48,11 @@ Implemented:
 - Input validation for empty, whitespace-only, and over-length reviews
 - Storage of analysis results in SQLite, with a `/history` endpoint for retrieval
 - Two interchangeable models behind a common `predict(text)` interface, selected through configuration
-- Automated test suite: 21 pytest tests covering the endpoints, validation, boundary values and storage
+- Automated test suite: 22 pytest tests covering the endpoints, validation, boundary values and storage
+- Verified installation from a clean clone on a second machine environment
 
 Planned:
 
-- Docker-based packaging
 - A simple web user interface
 
 ## Model Performance
@@ -81,15 +80,52 @@ models/        Trained models (not tracked in Git)
 data/          Dataset and SQLite database (not tracked in Git)
 ```
 
+## Prerequisites
+
+| Requirement | Version used | Notes |
+| --- | --- | --- |
+| Python | 3.11.7 | 3.11 or later. `python --version` must report it before you begin. |
+| Git | any recent version | Needed to clone the repository. |
+| Disk space | about 2.5 GB | Dependencies take roughly 2 GB; the fine-tuned model adds 423 MB. |
+| Hardware | any CPU | No GPU is required to run the service. A GPU is only needed to retrain the fine-tuned model. |
+| Operating system | Windows 11 | Verified on Windows 11. The commands below include the Linux and macOS equivalents. |
+
+The service runs entirely on the local machine. No API keys, accounts or environment variables are required, and the repository contains no credentials.
+
 ## Installation
+
+**1. Clone the repository.**
 
 ```bash
 git clone https://github.com/silasea/turkish-review-classifier.git
 cd turkish-review-classifier
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
 ```
+
+**2. Create a virtual environment.**
+
+```bash
+python -m venv .venv
+```
+
+**3. Activate it.**
+
+```bash
+# Windows (Command Prompt)
+.venv\Scripts\activate
+
+# Linux / macOS
+source .venv/bin/activate
+```
+
+**4. Install the dependencies.**
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+`requirements.txt` lists only the packages this project uses directly, with the versions it was verified against. PyTorch is pinned to the CPU build, which is served from the PyTorch index declared at the top of the file rather than from PyPI: inference processes one review at a time and does not need a GPU, and the CPU wheel is far smaller than the CUDA build.
+
+Installation takes a few minutes, mostly downloading PyTorch. It finishes with a line beginning `Successfully installed`.
 
 ## Preparing a Model
 
@@ -113,7 +149,14 @@ Both models expose the same `predict(text)` interface, so switching between them
 uvicorn api:app --reload --app-dir src
 ```
 
-The interactive API documentation is available at `http://127.0.0.1:8000/docs`.
+Startup is complete when the terminal shows:
+
+```
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+```
+
+Open `http://127.0.0.1:8000` in a browser. The service root redirects to `http://127.0.0.1:8000/docs`, the interactive API documentation, where each endpoint can be tried directly.
 
 ## Usage
 
@@ -172,10 +215,26 @@ Empty, whitespace-only, or over-length input returns HTTP 422 and the model is n
 pytest -v
 ```
 
+Expected output ends with:
+
+```
+======================== 22 passed in 1.19s ========================
+```
+
 The suite covers the database layer, both endpoints, input validation and boundary conditions. It does not load the fine-tuned model: the API tests supply a lightweight stand-in through dependency injection, so the 21 tests complete in under a second. Model quality is measured separately, as reported above.
+
+## Common Installation Problems
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `No matching distribution found for torch==2.15.0+cpu` | The PyTorch index line at the top of `requirements.txt` was removed, or pip is too old to read it. | Keep the `--extra-index-url` line, and upgrade pip with `python -m pip install --upgrade pip`. |
+| `ModelLoadError: Fine-tuned model not found at ...` | The service started before a model was prepared. `models/` is not tracked in Git. | Follow **Preparing a Model** above, or set `ACTIVE_MODEL = "baseline"` in `src/config.py` and run `notebooks/baseline.ipynb`. |
+| `Attribute "app" not found in module "api"` | `uvicorn` was run without `--app-dir src`. | Use the command given in **Running the Project**. |
+| HTTP 404 at `http://127.0.0.1:8000` | A version earlier than Week 7, where the root path had no route. | Update to the current version, or go to `/docs` directly. |
+| `pip` is not recognised, or packages install outside the project | The virtual environment is not active. | Re-run the activation command; the prompt should start with `(.venv)`. |
 
 ## Current Status
 
-Week 6 — Fine-tuned BERTurk active, results stored in SQLite and retrievable through `/history`, and 21 automated tests passing.
+Week 7 — The system is integrated and reproducible. A clean clone of this repository installs, starts, serves predictions and passes all 22 tests using only the instructions above; the procedure was carried out and recorded in `evidence/week-07/`.
 
-**Known limitations:** Neutral is the weakest class (test precision 0.529). There is no user interface; the API is used through its interactive documentation. The model's own prediction logic is covered by separate evaluation on the test set rather than by the automated suite. Response time (NFR-01) has not been measured systematically. Inference runs on CPU, which is adequate for single predictions but not for high request volumes. The application has not yet been containerised.
+**Known limitations:** Neutral is the weakest class (test precision 0.529). There is no user interface; the API is used through its interactive documentation. The model's own prediction logic is covered by separate evaluation on the test set rather than by the automated suite. Response time (NFR-01) has not been measured systematically. Inference runs on CPU, which is adequate for single predictions but not for high request volumes. The trained models are not distributed with the repository, so a new installation must prepare a model before the service will start. The application is not containerised; reproducibility is provided through the pinned dependency list and the documented procedure instead.
