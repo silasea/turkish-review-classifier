@@ -133,6 +133,8 @@ As a customer experience team member, I want to receive a clear validation messa
 | Week 8 | Complete the graduation project report and improve the GitHub README with the project overview, features, scope, technology stack, installation instructions, usage examples, and evaluation results.                                                                      |
 | Week 9 | Prepare and deliver the final project demonstration, showing the end-to-end application workflow, sentiment predictions, model evaluation results, and key engineering decisions.                                                                                          |
 
+**Deviations from this plan.** One item in the table was not delivered as written. Docker containerisation, planned for Week 7, was not used: the Week 7 requirements state that containerisation is not mandatory, and reproducibility was established instead through a pinned dependency list and an installation procedure verified from a clean clone, as described in Section 46. References to Docker in Sections 4, 5 and 8 describe the project as it was scoped in Week 1 and were left unchanged as a record of the original plan. The user interface named in those sections was delivered in Week 8, later than the plan implied, and is described in Section 53.1.
+
 ## 14. Methodology
 
 ### Modeling Approach
@@ -1006,3 +1008,135 @@ The following limitations remain after Week 7:
 - There is no user interface; the service is used through its interactive documentation.
 
 **Planned work for Week 8:** Complete the report with the Limitations, Conclusion and Future Work chapters; verify that requirements, architecture, implementation and results describe the system as it now exists; update the architecture diagram to match the integrated system; and bring the README to the standard of a portfolio entry. Measuring NFR-01 is the first task, so that the final report does not carry an unverified requirement.
+
+
+## 50. Week 8 Overview
+
+Week 8 added no new functionality. Its purpose was to close the remaining gap between what the report claims and what the software does, and to bring the repository to a state in which a reader who has never seen the project can understand it.
+
+Three things were done. The last unverified requirement, NFR-01, was measured. Every functional and non-functional requirement was traced to the code that implements it and the test that checks it. The report was completed with the chapters it had been missing: limitations, conclusion and future work.
+
+## 51. Performance Measurement (NFR-01)
+
+NFR-01 states that the system shall return a sentiment prediction within 2 seconds for a single review of up to 500 characters, excluding initial model loading, and specifies its own verification method: measuring the response time across 30 individual requests. Until this week that measurement had not been performed, and the requirement was the only one in the report supported by no evidence.
+
+### 51.1 Method
+
+The measurement is performed by `scripts/measure_response_time.py`. The service is started first and left running, so that the model is already in memory and loading time is excluded as the requirement specifies. The script then sends one warm-up request, which is discarded, followed by 30 timed requests, recording the elapsed time around each call.
+
+Two inputs were used. The first is a short review of 41 characters, representative of typical input. The second is a 489-character review, close to the 500-character bound named in the requirement, so that the measurement covers the upper end of the stated range rather than only the easy case.
+
+The active model during the measurement was the fine-tuned BERTurk model, running on CPU.
+
+### 51.2 Results
+
+| Input | Length | Minimum | Median | Mean | Maximum | Within 2 s |
+| --- | --- | --- | --- | --- | --- | --- |
+| Short review | 41 characters | 0.062 s | 0.074 s | 0.073 s | 0.084 s | 30 / 30 |
+| Long review | 489 characters | 0.142 s | 0.152 s | 0.153 s | 0.212 s | 30 / 30 |
+
+**NFR-01 is satisfied.** The slowest of the 60 measured responses took 0.212 seconds against a 2-second target, leaving roughly a ninefold margin.
+
+Two observations follow from the numbers.
+
+Response time scales with input length rather than being constant: the 489-character review takes about twice as long as the 41-character one. This is expected for a transformer model, whose computation grows with the number of tokens, and it is the reason the measurement was taken at the upper end of the requirement's range rather than with a short review alone.
+
+The measured times are also well inside the target even on CPU. The margin means the two-second limit is not the binding constraint on this service; throughput under concurrent load would be, and that has not been measured. Section 54 records this.
+
+The full output is stored in `evidence/week-08/nfr-01-response-times.txt`.
+
+## 52. Requirements Traceability
+
+The table below links each requirement defined in Week 2 to the code that implements it and the evidence that checks it. Test identifiers refer to Section 39.1; section numbers refer to this report.
+
+| ID | Requirement | Implementation | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| FR-01 | Accept a Turkish customer review as text input | `src/api.py` — `ReviewRequest` model and the `/predict` endpoint | T07, T08, T09 | Satisfied |
+| FR-02 | Classify a review into Positive, Neutral or Negative | `src/model.py` — `BaselineModel` and `BERTurkModel`, both implementing `predict(text)` | T07; test-set evaluation in Section 40 | Satisfied |
+| FR-03 | Display the predicted sentiment class to the user | `web/index.html`, served at the service root; `src/api.py` — `PredictionResponse` returned as JSON | T07, T08, T22; Figure 8.2 | Satisfied |
+| FR-04 | Reject empty or whitespace-only input with a clear validation message | `src/api.py` — validation before the model is called | T10, T11, T12, T13 | Satisfied |
+| FR-05 | Expose the functionality through a FastAPI REST API | `src/api.py` | T07–T22 | Satisfied |
+| FR-06 | Store each analysis result in SQLite for later retrieval | `src/database.py`; `GET /history` in `src/api.py` | T01–T06, T16, T17, T18 | Satisfied |
+| NFR-01 | A prediction within 2 seconds for a review of up to 500 characters | Model loaded once at startup and reused across requests (`get_model`) | `scripts/measure_response_time.py`; 60 requests, slowest 0.212 s (Section 51) | Satisfied |
+| NFR-02 | Macro-F1 of at least 0.75 on a held-out test set | Fine-tuned BERTurk, selected through `config.ACTIVE_MODEL` | Test-set evaluation, macro-F1 0.778 (Section 40) | Satisfied |
+| NFR-03 | Return a validation error without attempting classification | `src/api.py` — `HTTPException` raised before `model.predict` | T10, T11, T13, T15 | Satisfied |
+
+All nine requirements are satisfied with evidence. FR-03 was recorded as only partially satisfied until Week 8: the predicted class reached the user, but through the interactive API documentation rather than through the interface described in Section 7. The web interface added in Week 8 (Section 53.1) closes that gap.
+
+## 53. Final System Architecture
+
+The architecture proposed in Week 3 (Figure 3.1) survived implementation with three changes. Section 31 compared the planned and implemented components at the end of Week 5; the description below reflects the system as it stands after Week 7.
+
+**The model is supplied as a dependency, not held as a module variable.** The Week 3 design placed both models behind a shared `predict(text)` interface, and that decision held: the fine-tuned model replaced the baseline in Week 5 without a change to the API. What changed in Week 6 is how the API obtains the model. It is now provided by `get_model()` through FastAPI's dependency injection rather than read from a module-level variable. The model is still loaded once at startup, so NFR-01 is unaffected; the difference is that the tests can supply a lightweight stand-in, which is what makes the suite fast enough to run after every change.
+
+**A configuration module was added.** `src/config.py` holds the file paths, the sentiment class names, the maximum input length and the active model selection. These were previously spread across modules. The module is read by the API layer, the model layer and the storage layer, and switching between the baseline and the fine-tuned model is a one-line change in it.
+
+**The API exposes three routes rather than one.** `POST /predict` is the route from the original design. `GET /history` was added in Week 5 so that stored results can be read back, which is what makes FR-06 verifiable rather than assumed. `GET /` was added in Week 7 after the clean-environment test showed that the service root returned HTTP 404. In Week 7 it redirected to the interactive documentation; in Week 8 it serves the web interface, and the documentation remains at `/docs`.
+
+**The User Interface was built last.** The User Interface box in Figure 3.1 was the one component still missing at the end of Week 7; its role was being filled by the interactive API documentation. It was implemented in Week 8 and is described in Section 53.1.
+
+The data flow is otherwise as designed: a review arrives at the API, is validated, is passed to the active model through the shared interface, and the predicted class is stored in SQLite and returned to the caller. A storage failure returns a status flag rather than raising, so it cannot prevent a prediction from being returned.
+
+![Final system architecture](design/architecture-final.png)
+
+**Figure 8.1:** The architecture as implemented. Compared with Figure 3.1 it adds the configuration module, the three API routes, the read path from SQLite that serves `/history`, and `load_active_model()` in the model layer. The diagram was produced by the author in diagrams.net; the editable source is `docs/design/architecture.drawio`.
+
+### 53.1 The Web Interface
+
+The interface is a single static page, `web/index.html`, served by FastAPI at the service root. It has no build step and no JavaScript dependencies: it is HTML, CSS and plain `fetch` calls against the same API any other client would use.
+
+A reviewer types or pastes a Turkish review, and a character counter shows the length against the configured maximum. Submitting the review calls `POST /predict`. The predicted class is shown in Turkish — Olumlu, Nötr or Olumsuz — colour-coded, together with the name of the active model and whether the result was stored. Validation errors are shown as the message the API returned rather than as a generic failure, so a user who submits empty text sees the same explanation the API gives. Below the form, the ten most recent analyses are listed from `GET /history` and refresh after each submission.
+
+The interface is written in Turkish while the rest of the project — code, comments, report and repository documentation — is in English. This is deliberate: the users identified in Section 7 are customer experience staff at Turkish e-commerce businesses, and the reviews they analyse are Turkish. The predicted classes are shown as Olumlu, Nötr and Olumsuz rather than the internal English class names the API returns, so the interface speaks the users' language while the API keeps a stable vocabulary for any other client.
+
+The page adds no logic of its own beyond presentation: it does not classify, validate or store anything. Length and emptiness are checked in the browser only to avoid a pointless request, and the server repeats both checks, which is why the validation tests in Section 39.1 remain the evidence for FR-04 and NFR-03.
+
+![Web interface](../evidence/week-08/02-web-interface.png)
+
+**Figure 8.2:** The web interface after classifying a Turkish review, showing the predicted class, the active model, the storage confirmation and the recent-analysis list.
+
+## 54. Limitations
+
+The following are the limitations of the delivered system. They are stated as they are, rather than as planned future work.
+
+**Neutral is the weakest class.** On the held-out test set the fine-tuned model reaches a Neutral precision of 0.529, meaning that roughly half of the reviews it labels Neutral belong to another class. The confusion matrix in Section 40.3 shows why: 1147 reviews that are genuinely Positive are predicted as Neutral, against only 414 errors in the opposite direction. Borderline Positive reviews are absorbed into the Neutral class. RISK-01, recorded in Week 3, is reduced from the baseline's 0.493 but is not resolved.
+
+**The model is sensitive to spelling and abbreviation.** While testing the web interface, the abbreviated form *blmdm* was classified Negative while the full word *bilemedim* — the same meaning, written out — was classified Neutral. Customer reviews routinely contain abbreviations, missing Turkish characters and typing errors, and the training data was not normalised for any of these. The effect has been observed rather than measured; no systematic evaluation of robustness to spelling variation was carried out.
+
+**The trained models are not distributed.** `models/` is not tracked in Git because the fine-tuned model is 423 MB. A new installation passes all tests but cannot produce a prediction until a model is trained or supplied. The step is documented and the service reports it clearly, but it remains a manual prerequisite.
+
+**Performance was measured for single requests only.** NFR-01 is satisfied with a wide margin, but every measurement was a single sequential request on one machine. Behaviour under concurrent load is unknown, and the service runs a transformer model on CPU in a single process, which is the obvious place for it to become the bottleneck.
+
+**Reproducibility was verified by the author, on one platform.** The clean-environment test in Section 46 was carried out by the person who wrote the instructions, not by a peer, and only on Windows. The Linux and macOS commands are documented but untested, and `torch==2.15.0+cpu` has no macOS equivalent.
+
+**The model is sensitive to spelling and abbreviation.** While testing the web interface, the review "bilemedim" ("I could not decide") was classified Neutral, while the same word written as the common abbreviation "blmdm" was classified Negative. Abbreviations, missing Turkish characters and typing errors are frequent in real e-commerce reviews, and the training data contains them only to the extent that the original reviewers used them. No robustness testing of this kind was performed, so the extent of the problem is unknown.
+
+**The evaluation is confined to one domain and one dataset.** The models were trained and evaluated on Hepsiburada and Trendyol product reviews. Behaviour on other kinds of Turkish text — service reviews, social media, longer-form writing — has not been measured, and the three-class mapping from star ratings is an assumption (ASM-01) that was inspected but not independently validated.
+
+## 55. Conclusion
+
+The problem this project set out to address is that e-commerce platforms receive more Turkish customer reviews than anyone can read, and that reading them by hand is slow and inconsistent. The objective was a working service that classifies a Turkish review as Positive, Neutral or Negative, built as a complete piece of software rather than a model in a notebook: a REST API, a web interface, persistent storage, automated tests and documentation sufficient for someone else to run it.
+
+That service exists. A Turkish review submitted to `POST /predict` is validated, classified by a BERTurk model fine-tuned on 73,920 reviews, stored in SQLite with its predicted class and a timestamp, and returned as JSON. `GET /history` reads the stored results back. Invalid input is rejected before the model is called. A web page served at the service root lets a reviewer submit a review and read the result without touching the API directly. Twenty-two automated tests cover the endpoints, the validation rules, the boundary values and the storage layer, and the whole system installs and runs from a clean clone using the documented procedure.
+
+The strongest verified result is the model comparison on the held-out test set. The TF-IDF and Logistic Regression baseline reaches a macro-F1 of 0.731; the fine-tuned BERTurk model reaches 0.778, meeting the 0.75 target set in NFR-02, which the baseline does not. Both models were evaluated on the same 15,000 reviews with identical class supports, and the gap between validation and test scores is 0.010 for the fine-tuned model, so the improvement is not an artefact of model selection. The architectural decision that made this comparison cheap — placing both models behind one `predict(text)` interface — was taken in Week 3 on the expectation that it would pay off, and in Week 5 the fine-tuned model replaced the baseline in the running service without a single change to the API layer.
+
+The most important limitation is the Neutral class. Its precision is 0.529, and the error is asymmetric: the model pulls borderline Positive reviews into Neutral rather than the reverse. For the intended users this matters, because a customer experience team filtering for Neutral feedback would be reading a list in which roughly half the entries are misplaced. Class weighting during training reduced the problem; it did not solve it.
+
+The next realistic improvement follows directly from that. The three-class mapping treats every three-star review as Neutral and every four- and five-star review as Positive, and the confusion matrix suggests the boundary between those two groups is where the model struggles. Inspecting the misclassified reviews to see whether the star-rating mapping matches how the reviews actually read — rather than assuming it does, as ASM-01 did — would establish whether the ceiling here is the model or the labels. That question should be answered before investing in a larger model.
+
+## 56. Future Work
+
+The following are improvements the project could realistically take next, in the order their value justifies the effort.
+
+**Investigate the Neutral class boundary.** Sample the Positive reviews that the model labels Neutral and read them. If they are genuinely ambiguous, the labelling scheme rather than the model is the limit, and no amount of further training will fix it. This costs a day and determines whether the remaining items are worth attempting.
+
+**Measure and address concurrent performance.** Single-request latency is comfortable; throughput is unknown. Measuring it would show whether the single-process CPU deployment is adequate, and if it is not, batching requests or serving the model through a dedicated inference process are the usual answers.
+
+**Measure and improve robustness to spelling variation.** Build a small set of reviews written with abbreviations, missing Turkish characters and common typing errors, measure how often the predicted class changes, and if the drop is significant, add a normalisation step before tokenisation or include such text in the training data. The *blmdm* case in Section 54 is one observation; a measurement would show whether it is representative.
+
+**Have a second person run the installation.** The reproducibility test was performed by its own author. A peer following the README without asking questions is the only way to find the instructions that are clear only to the person who wrote them.
+
+**Distribute the trained model.** Publishing the fine-tuned model to the Hugging Face Hub would remove the manual preparation step and let a new installation produce predictions immediately. The repository would reference it by name instead of expecting a local folder.
+
+**Extend evaluation beyond product reviews.** The models have only been measured on Hepsiburada and Trendyol data. Testing on Turkish text from another domain would show how far the results generalise, which is the question a prospective user of this service would ask first.

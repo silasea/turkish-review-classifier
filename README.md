@@ -50,10 +50,7 @@ Implemented:
 - Two interchangeable models behind a common `predict(text)` interface, selected through configuration
 - Automated test suite: 22 pytest tests covering the endpoints, validation, boundary values and storage
 - Verified installation from a clean clone on a second machine environment
-
-Planned:
-
-- A simple web user interface
+- Web interface served at the service root: submit a review, read the result, browse recent analyses
 
 ## Model Performance
 
@@ -68,6 +65,15 @@ Macro-F1 is used as the metric of record because the dataset is imbalanced: a pl
 
 Neutral remains the weakest class for both models. Its precision is 0.529 for the fine-tuned model, so about half of the reviews predicted as Neutral belong to another class. The confusion matrix shows why: 1147 reviews that are actually Positive are predicted as Neutral, against only 414 in the opposite direction. Borderline Positive reviews are absorbed into the Neutral class rather than Neutral reviews being missed.
 
+## Architecture
+
+![System architecture](docs/design/architecture-final.png)
+
+A review submitted to `POST /predict` is validated by the API layer, which rejects empty, whitespace-only or over-length text with HTTP 422 before any model is called. Valid text is passed to the model layer through a common `predict(text)` interface that both the baseline and the fine-tuned model implement, so the active model can be changed without touching the API. The predicted class is written to SQLite with the review text and a timestamp, then returned as JSON; `GET /history` reads those records back. A storage failure returns a status flag rather than raising, so it cannot prevent a prediction from being returned.
+
+The model is loaded once when the service starts and supplied to the endpoints as a dependency. That is what lets the test suite substitute a lightweight stand-in and run without the 423 MB fine-tuned model.
+
+
 ## Project Structure
 
 ```
@@ -75,7 +81,9 @@ docs/          Report draft and architecture design
 evidence/      Screenshots documenting each development stage
 notebooks/     baseline.ipynb, berturk_finetuning.ipynb
 src/           api.py, model.py, database.py, config.py, explore_data.py
+web/           index.html — the web interface served at the service root
 tests/         pytest suite: conftest.py, test_api.py, test_database.py
+scripts/       measure_response_time.py — NFR-01 measurement
 models/        Trained models (not tracked in Git)
 data/          Dataset and SQLite database (not tracked in Git)
 ```
@@ -127,6 +135,20 @@ python -m pip install -r requirements.txt
 
 Installation takes a few minutes, mostly downloading PyTorch. It finishes with a line beginning `Successfully installed`.
 
+## Configuration
+
+All configuration lives in `src/config.py`. No environment variables, API keys or accounts are used.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `ACTIVE_MODEL` | `"berturk"` | Which model the service loads: `"berturk"` or `"baseline"`. |
+| `MAX_REVIEW_LENGTH` | `5000` | Longest review the API accepts; longer input returns HTTP 422. |
+| `MODEL_PATH` | `models/baseline.joblib` | Saved baseline pipeline. |
+| `BERTURK_PATH` | `models/berturk-sentiment` | Exported fine-tuned model directory. |
+| `DATABASE_PATH` | `data/analysis_results.db` | SQLite file; created on first run. |
+| `SENTIMENT_CLASSES` | `("Negative", "Neutral", "Positive")` | The three classes the models produce. |
+
+
 ## Preparing a Model
 
 Trained models are not stored in the repository because of their size. At least one of the two must be produced before the API will start.
@@ -156,9 +178,15 @@ INFO:     Application startup complete.
 INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
 ```
 
-Open `http://127.0.0.1:8000` in a browser. The service root redirects to `http://127.0.0.1:8000/docs`, the interactive API documentation, where each endpoint can be tried directly.
+Open `http://127.0.0.1:8000` in a browser. The service root serves the web interface. The interactive API documentation remains available at `http://127.0.0.1:8000/docs`, where each endpoint can be tried directly.
 
 ## Usage
+
+### Web interface
+
+Open `http://127.0.0.1:8000`, paste a Turkish review and press **Analiz et**. The predicted class is shown as Olumlu, Nötr or Olumsuz, together with the model that produced it and whether the result was stored. The ten most recent analyses are listed below the form.
+
+The page is a single static file, `web/index.html`, with no build step and no JavaScript dependencies. It calls the same endpoints documented below.
 
 ### Classify a review
 
@@ -223,6 +251,19 @@ Expected output ends with:
 
 The suite covers the database layer, both endpoints, input validation and boundary conditions. It does not load the fine-tuned model: the API tests supply a lightweight stand-in through dependency injection, so the 21 tests complete in under a second. Model quality is measured separately, as reported above.
 
+## Screenshots and Evidence
+
+Development evidence is kept in `evidence/`, one folder per week, and is referenced from the project report.
+
+| Evidence | Shows |
+| --- | --- |
+| `evidence/week-04/` | Dataset exploration, baseline evaluation, first working API responses |
+| `evidence/week-05/` | Fine-tuning progress, validation and test results, the API serving the fine-tuned model |
+| `evidence/week-06/` | Full `pytest -v` output and the baseline's test-set metrics and confusion matrix |
+| `evidence/week-07/` | Clean-environment installation, tests on a fresh clone, the missing-model error, and a prediction served from the clean environment |
+| `evidence/week-08/` | Response-time measurement for NFR-01 |
+
+
 ## Common Installation Problems
 
 | Symptom | Cause | Fix |
@@ -234,8 +275,49 @@ The suite covers the database layer, both endpoints, input validation and bounda
 | `pip` is not recognised, or packages install outside the project | The virtual environment is not active. | Re-run the activation command; the prompt should start with `(.venv)`. |
 | `No matching distribution found for torch==2.15.0+cpu` on macOS | macOS has no separate CPU wheel, so the `+cpu` suffix does not exist for that platform. | Change the line to `torch==2.15.0` in `requirements.txt`. The macOS wheels on PyPI are CPU-only already. |
 
+## Known Limitations
+
+- **Neutral is the weakest class.** Test-set precision is 0.529: roughly half of the reviews predicted Neutral belong to another class. The errors are asymmetric — borderline Positive reviews are pulled into Neutral rather than the reverse.
+- **Sensitive to spelling and abbreviation.** The abbreviated *blmdm* and the full *bilemedim* receive different classes. Reviews containing abbreviations or typing errors are a known weak point; robustness to spelling variation has not been measured.
+- **Trained models are not distributed.** A fresh clone passes all tests but cannot predict until a model is trained or supplied.
+- **Performance is measured for single requests only.** The slowest of 60 measured responses took 0.212 s against a 2 s target, but behaviour under concurrent load is unknown. Inference runs on CPU in a single process.
+- **Reproducibility was verified by the author on Windows only.** The Linux and macOS commands are documented but untested.
+- **Evaluation is confined to one domain.** The models were trained and evaluated on Hepsiburada and Trendyol product reviews.
+
+## Future Improvements
+
+- Investigate the Neutral boundary by reading the Positive reviews the model labels Neutral, to establish whether the limit is the model or the star-rating-to-sentiment mapping.
+- Measure throughput under concurrent requests and address it if the single-process CPU deployment proves inadequate.
+- Measure robustness to abbreviations and typing errors, and add text normalisation if the measurement shows it is needed.
+- Have a second person run the installation from the README without assistance.
+- Publish the fine-tuned model to the Hugging Face Hub, removing the manual model-preparation step.
+- Evaluate on Turkish text from outside the product-review domain.
+
+
 ## Current Status
 
-Week 7 — The system is integrated and reproducible. A clean clone of this repository installs, starts, serves predictions and passes all 22 tests using only the instructions above; the procedure was carried out and recorded in `evidence/week-07/`.
+Week 8 — Complete and verified. Every requirement defined at the start of the project is traced to the code that implements it and the evidence that checks it, and all nine are satisfied.
 
-**Known limitations:** Neutral is the weakest class (test precision 0.529). There is no user interface; the API is used through its interactive documentation. The model's own prediction logic is covered by separate evaluation on the test set rather than by the automated suite. Response time (NFR-01) has not been measured systematically. Inference runs on CPU, which is adequate for single predictions but not for high request volumes. The trained models are not distributed with the repository, so a new installation must prepare a model before the service will start. The application is not containerised; reproducibility is provided through the pinned dependency list and the documented procedure instead.
+- Fine-tuned BERTurk active, macro-F1 **0.778** on a held-out test set (target 0.75)
+- **22** automated tests, all passing
+- Slowest of 60 measured responses: **0.212 s** against a 2 s target
+- Web interface at the service root; API documentation at `/docs`
+- Installs and runs from a clean clone using the instructions above, verified in `evidence/week-07/`
+
+Limitations are listed above and discussed in full in the project report.
+
+## Authors
+
+**Sıla Yılan** — Altınbaş University, Software Engineering, student number 220513357. Sole developer: dataset preparation, model training and evaluation, API, storage layer, test suite, documentation and reproducibility testing.
+
+**Supervisor:** Dr. Öğr. Üye. Fatma Kuzey Edeş Huyal.
+
+## References
+
+- Schweter, S. (2020). *BERTurk — BERT models for Turkish* (Version 1.0.0) [Software]. Zenodo. https://doi.org/10.5281/zenodo.3770924
+- Altinok, D. (n.d.). *MüşteriYorumları* [Data set]. Hugging Face. https://huggingface.co/datasets/turkish-nlp-suite/MusteriYorumlari — CC BY-SA 4.0
+- İncidelen, M., & Aydoğan, M. (2025). Sentiment Analysis in Turkish Using Language Models: A Comparative Study. *European Journal of Technique*, 15(1), 68–74. https://doi.org/10.36222/ejt.1592448
+- Arzu, M., & Aydoğan, M. (2023). Comparative Analysis of Transformers Based Architectures for Turkish Sentiment Classification. *Journal of Computer Science*, IDAP-2023, 1–6. https://doi.org/10.53070/bbd.1350405
+- Hugging Face Transformers, FastAPI, scikit-learn, PyTorch, pytest and SQLite documentation.
+
+Full reference list with annotations: `docs/report-draft.md`, Section 20.
