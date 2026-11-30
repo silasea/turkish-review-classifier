@@ -1079,7 +1079,7 @@ The data flow is otherwise as designed: a review arrives at the API, is validate
 
 ![Final system architecture](design/architecture-final.png)
 
-**Figure 8.1:** The architecture as implemented. Compared with Figure 3.1 it adds the configuration module, the three API routes, the read path from SQLite that serves `/history`, and `load_active_model()` in the model layer. The diagram was produced by the author in diagrams.net; the editable source is `docs/design/architecture.drawio`.
+**Figure 8.1:** The architecture as implemented. Compared with Figure 3.1 it adds the configuration module, the three API routes, the read path from SQLite that serves `/history`, and `load_active_model()` in the model layer. The diagram was produced by the author in diagrams.net; the editable source is `docs/design/architecture-final.drawio`, alongside the Week 3 source that produced Figure 3.1.
 
 ### 53.1 The Web Interface
 
