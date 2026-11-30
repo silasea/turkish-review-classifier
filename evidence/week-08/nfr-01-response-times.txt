@@ -1,0 +1,24 @@
+NFR-01 response time measurement
+================================
+Endpoint : http://127.0.0.1:8000/predict
+Model    : berturk-finetuned
+Target   : a prediction within 2 s for a review of up to 500 characters
+Note     : the service was already running, so model loading is excluded.
+
+Short review
+  Review length       : 41 characters
+  Requests measured   : 30
+  Minimum             : 0.062 s
+  Median              : 0.074 s
+  Mean                : 0.073 s
+  Maximum             : 0.084 s
+  Within 2 s target  : 30/30
+
+Long review (near the 500-character bound)
+  Review length       : 489 characters
+  Requests measured   : 30
+  Minimum             : 0.142 s
+  Median              : 0.152 s
+  Mean                : 0.153 s
+  Maximum             : 0.212 s
+  Within 2 s target  : 30/30
