@@ -10,6 +10,9 @@ MODEL_PATH = BASE_DIR / "models" / "baseline.joblib"
 BERTURK_PATH = BASE_DIR / "models" / "berturk-sentiment"
 DATABASE_PATH = BASE_DIR / "data" / "analysis_results.db"
 
+# Static web interface served at the service root
+WEB_DIR = BASE_DIR / "web"
+
 # Sentiment classes produced by the models
 SENTIMENT_CLASSES = ("Negative", "Neutral", "Positive")
 

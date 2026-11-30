@@ -6,16 +6,18 @@ import config
 # --- service root ------------------------------------------------------------
 
 
-def test_root_redirects_to_the_documentation(client):
-    """T22 - opening the service root sends the user to the API documentation.
+def test_root_serves_the_web_interface(client):
+    """T22 - the service root returns the web interface page.
 
-    The clean-environment test in Week 7 showed that the root path returned
-    HTTP 404, which told a first-time user nothing.
+    In Week 7 this route redirected to /docs, because the root path returned
+    HTTP 404 and told a first-time user nothing. In Week 8 it serves the web
+    interface, which is the user-facing route named in FR-03.
     """
-    response = client.get("/", follow_redirects=False)
+    response = client.get("/")
 
-    assert response.status_code == 307
-    assert response.headers["location"] == "/docs"
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    assert "Duygu Analizi" in response.text
 
 
 # --- /predict: valid input (FR-01, FR-02, FR-03, FR-05) ---------------------

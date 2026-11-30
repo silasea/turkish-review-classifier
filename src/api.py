@@ -3,7 +3,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 import config
@@ -41,14 +41,14 @@ app = FastAPI(title="Turkish Review Classifier", lifespan=lifespan)
 
 @app.get("/", include_in_schema=False)
 def root():
-    """Send visitors from the service root to the interactive documentation.
+    """Serve the web interface at the service root.
 
-    Without this, opening the service address in a browser returns HTTP 404,
-    which gives a new user no indication that the service is running or where
-    the endpoints are. This was observed during the Week 7 clean-environment
-    test.
+    In Week 7 this route redirected to the interactive API documentation,
+    because the root path returned HTTP 404 and gave a first-time user no
+    entry point. In Week 8 it serves the web interface instead, which is the
+    interface FR-03 describes; the documentation remains available at /docs.
     """
-    return RedirectResponse(url="/docs")
+    return FileResponse(config.WEB_DIR / "index.html")
 
 
 class ReviewRequest(BaseModel):
