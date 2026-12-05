@@ -620,7 +620,7 @@ The following components were added to the stack described in Section 22.
 | Engineering decision      | The fine-tuned model was added as a second implementation of the existing `predict(text)` interface rather than by modifying the API, so the active model can be changed through configuration alone. |
 | Technical problem         | The local machine has no suitable GPU, and the first GPU environment attempted (Google Colab) could not be used because of a storage quota limit.                                                     |
 | Solution                  | Training was moved to Kaggle Notebooks with a Tesla T4 GPU; the exported model was downloaded and placed in the local `models/` directory.                                                            |
-| Screenshot / evidence     | evidence/week-05/03-gpu-availability.png, 04-berturk-training.png, 05-berturk-evaluation.png, 06-berturk-test-evaluation.png, 07-api-with-berturk.png                                                 |
+| Screenshot / evidence     | evidence/week-05/03-gpu-available.png, 04-berturk-training.png, 05-berturk-evaluation.png, 06-berturk-test-evaluation.png, 07-api-with-berturk.png                                                 |
 | GitHub commit             | 2f94b23 — feat: integrate fine-tuned BERTurk behind the shared model interface                                                                                                                        |
 | Next step                 | Write automated tests with pytest and produce a systematic comparison of both models (Week 6).                                                                                                        |
 
@@ -1140,3 +1140,41 @@ The following are improvements the project could realistically take next, in the
 **Distribute the trained model.** Publishing the fine-tuned model to the Hugging Face Hub would remove the manual preparation step and let a new installation produce predictions immediately. The repository would reference it by name instead of expecting a local folder.
 
 **Extend evaluation beyond product reviews.** The models have only been measured on Hepsiburada and Trendyol data. Testing on Turkish text from another domain would show how far the results generalise, which is the question a prospective user of this service would ask first.
+
+## 57. Final Technical Audit
+
+Before the final demonstration the delivered system was verified again rather than assumed to still work. The version audited is the one in the repository, run from the development machine with the service started as a new user would start it.
+
+**Date:** 05.12.2026 · **Environment:** Windows 11, Python 3.11.7, project virtual environment · **Active model:** fine-tuned BERTurk
+
+### 57.1 Verification Record
+
+| Check | Actual result | Status |
+| --- | --- | --- |
+| Service starts | `uvicorn api:app --reload --app-dir src` reached `Application startup complete`; the root path served the web interface | Pass |
+| Main use case — Positive | "Ürün çok kaliteli ve hızlı teslim edildi." returned **Olumlu**, model `berturk-finetuned`, result stored | Pass |
+| Main use case — Negative | "Berbat bir ürün, kesinlikle almayın." returned **Olumsuz** | Pass |
+| Main use case — Neutral | "Fena değil ama beklediğim gibi de çıkmadı." returned **Nötr** | Pass |
+| Input validation (FR-04, NFR-03) | Whitespace-only input was rejected with "Lütfen bir yorum girin.", no prediction was produced and no record was written | Pass |
+| Storage and retrieval (FR-06) | The three valid predictions appeared in the history list with their classes and timestamps; the rejected input did not | Pass |
+| Automated tests | `pytest -v` — 22 passed in 1.61 s | Pass |
+| Repository security | No credentials, API keys or tokens in the 44 tracked files or in the commit history. The database, the trained models and the virtual environment are untracked | Pass |
+| Report consistency | All 20 figure references in this report resolve to files in the repository. One filename mismatch was found during the audit and corrected: the Stage 3 record named `03-gpu-availability.png` while the file is `03-gpu-available.png` | Pass, after correction |
+
+![Positive review](../evidence/week-09/01-demo-positive.png)
+
+**Figure 9.1:** A positive review classified through the web interface, with the active model and the storage confirmation.
+
+![Neutral review and history](../evidence/week-09/03-demo-neutral.png)
+
+**Figure 9.2:** After three submissions the history shows one review of each class. The Neutral case is included deliberately: it is the class the system handles least well, and the audit covered it rather than demonstrating only the easy cases.
+
+![Validation](../evidence/week-09/04-demo-validation.png)
+
+**Figure 9.3:** Whitespace-only input rejected. The message comes from the service, no prediction is produced, and the history below is unchanged — the record count is the evidence that nothing was stored.
+
+### 57.2 What the Audit Did Not Cover
+
+The audit was run on the development machine, not from a fresh clone. The clean-environment procedure was carried out in Week 7 and recorded in Section 46; since then the web interface was added, and that addition has not been installed from scratch on a machine without the project. The dependency list is unchanged, so no new installation step is expected, but this is an expectation rather than a measurement.
+
+Concurrent load, robustness to spelling variation and behaviour outside the product-review domain remain unmeasured, as recorded in Section 54.
