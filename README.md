@@ -6,7 +6,7 @@ E-commerce platforms receive thousands of customer reviews, making it difficult 
 
 ## Objective
 
-The objective of this project is to develop a functional and reproducible NLP service that classifies Turkish e-commerce customer reviews by sentiment. The system will compare a baseline machine learning model (TF-IDF with Logistic Regression) against a fine-tuned Turkish language encoder, evaluate both using standard classification metrics, and expose the selected model through a tested REST API with a simple user interface. The application will be containerized with Docker to ensure reproducibility.
+The objective of this project is to develop a functional and reproducible NLP service that classifies Turkish e-commerce customer reviews by sentiment. The system compares a baseline machine learning model (TF-IDF with Logistic Regression) against a fine-tuned Turkish language encoder, BERTurk, evaluating both on the same held-out test set, and exposes the selected model through a tested REST API with a simple web interface. Reproducibility is addressed through pinned dependencies and an installation procedure verified from a clean clone. The Week 1 plan proposed Docker containerization; it was not used, and Section 13 of the report records why.
 
 ## Why Is This Problem Important?
 
@@ -30,7 +30,7 @@ The target users are e-commerce businesses, online retailers, customer experienc
 
 ## Scope Limitations
 
-The first version will not include user authentication or account management, multilingual support (only Turkish reviews are analyzed), or cloud deployment. These are planned as future work.
+This version does not include user authentication or account management, multilingual support (only Turkish reviews are analyzed), or cloud deployment. These are planned as future work.
 
 ## Dataset
 
@@ -296,13 +296,14 @@ Development evidence is kept in `evidence/`, one folder per week, and is referen
 
 ## Current Status
 
-Week 8 — Complete and verified. Every requirement defined at the start of the project is traced to the code that implements it and the evidence that checks it, and all nine are satisfied.
+Complete. Every requirement defined at the start of the project is traced to the code that implements it and the evidence that checks it, and all nine are satisfied. The delivered system was audited again before release rather than assumed to still work.
 
 - Fine-tuned BERTurk active, macro-F1 **0.778** on a held-out test set (target 0.75)
 - **22** automated tests, all passing
 - Slowest of 60 measured responses: **0.212 s** against a 2 s target
 - Web interface at the service root; API documentation at `/docs`
 - Installs and runs from a clean clone using the instructions above, verified in `evidence/week-07/`
+- Final technical audit carried out on 05.12.2026; record in Section 57 of the report, screenshots in `evidence/week-09/`
 
 Limitations are listed above and discussed in full in the project report.
 
