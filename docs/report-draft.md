@@ -620,7 +620,7 @@ The following components were added to the stack described in Section 22.
 | Engineering decision      | The fine-tuned model was added as a second implementation of the existing `predict(text)` interface rather than by modifying the API, so the active model can be changed through configuration alone. |
 | Technical problem         | The local machine has no suitable GPU, and the first GPU environment attempted (Google Colab) could not be used because of a storage quota limit.                                                     |
 | Solution                  | Training was moved to Kaggle Notebooks with a Tesla T4 GPU; the exported model was downloaded and placed in the local `models/` directory.                                                            |
-| Screenshot / evidence     | evidence/week-05/03-gpu-available.png, 04-berturk-training.png, 05-berturk-evaluation.png, 06-berturk-test-evaluation.png, 07-api-with-berturk.png                                                 |
+| Screenshot / evidence     | evidence/week-05/03-gpu-available.png, 04-berturk-training.png, 05-berturk-evaluation.png, 06-berturk-test-evaluation.png, 07-api-with-berturk.png                                                    |
 | GitHub commit             | 2f94b23 — feat: integrate fine-tuned BERTurk behind the shared model interface                                                                                                                        |
 | Next step                 | Write automated tests with pytest and produce a systematic comparison of both models (Week 6).                                                                                                        |
 
@@ -1009,7 +1009,6 @@ The following limitations remain after Week 7:
 
 **Planned work for Week 8:** Complete the report with the Limitations, Conclusion and Future Work chapters; verify that requirements, architecture, implementation and results describe the system as it now exists; update the architecture diagram to match the integrated system; and bring the README to the standard of a portfolio entry. Measuring NFR-01 is the first task, so that the final report does not carry an unverified requirement.
 
-
 ## 50. Week 8 Overview
 
 Week 8 added no new functionality. Its purpose was to close the remaining gap between what the report claims and what the software does, and to bring the repository to a state in which a reader who has never seen the project can understand it.
@@ -1030,10 +1029,10 @@ The active model during the measurement was the fine-tuned BERTurk model, runnin
 
 ### 51.2 Results
 
-| Input | Length | Minimum | Median | Mean | Maximum | Within 2 s |
-| --- | --- | --- | --- | --- | --- | --- |
-| Short review | 41 characters | 0.062 s | 0.074 s | 0.073 s | 0.084 s | 30 / 30 |
-| Long review | 489 characters | 0.142 s | 0.152 s | 0.153 s | 0.212 s | 30 / 30 |
+| Input        | Length         | Minimum | Median  | Mean    | Maximum | Within 2 s |
+| ------------ | -------------- | ------- | ------- | ------- | ------- | ---------- |
+| Short review | 41 characters  | 0.062 s | 0.074 s | 0.073 s | 0.084 s | 30 / 30    |
+| Long review  | 489 characters | 0.142 s | 0.152 s | 0.153 s | 0.212 s | 30 / 30    |
 
 **NFR-01 is satisfied.** The slowest of the 60 measured responses took 0.212 seconds against a 2-second target, leaving roughly a ninefold margin.
 
@@ -1049,17 +1048,17 @@ The full output is stored in `evidence/week-08/nfr-01-response-times.txt`.
 
 The table below links each requirement defined in Week 2 to the code that implements it and the evidence that checks it. Test identifiers refer to Section 39.1; section numbers refer to this report.
 
-| ID | Requirement | Implementation | Evidence | Status |
-| --- | --- | --- | --- | --- |
-| FR-01 | Accept a Turkish customer review as text input | `src/api.py` — `ReviewRequest` model and the `/predict` endpoint | T07, T08, T09 | Satisfied |
-| FR-02 | Classify a review into Positive, Neutral or Negative | `src/model.py` — `BaselineModel` and `BERTurkModel`, both implementing `predict(text)` | T07; test-set evaluation in Section 40 | Satisfied |
-| FR-03 | Display the predicted sentiment class to the user | `web/index.html`, served at the service root; `src/api.py` — `PredictionResponse` returned as JSON | T07, T08, T22; Figure 8.2 | Satisfied |
-| FR-04 | Reject empty or whitespace-only input with a clear validation message | `src/api.py` — validation before the model is called | T10, T11, T12, T13 | Satisfied |
-| FR-05 | Expose the functionality through a FastAPI REST API | `src/api.py` | T07–T22 | Satisfied |
-| FR-06 | Store each analysis result in SQLite for later retrieval | `src/database.py`; `GET /history` in `src/api.py` | T01–T06, T16, T17, T18 | Satisfied |
-| NFR-01 | A prediction within 2 seconds for a review of up to 500 characters | Model loaded once at startup and reused across requests (`get_model`) | `scripts/measure_response_time.py`; 60 requests, slowest 0.212 s (Section 51) | Satisfied |
-| NFR-02 | Macro-F1 of at least 0.75 on a held-out test set | Fine-tuned BERTurk, selected through `config.ACTIVE_MODEL` | Test-set evaluation, macro-F1 0.778 (Section 40) | Satisfied |
-| NFR-03 | Return a validation error without attempting classification | `src/api.py` — `HTTPException` raised before `model.predict` | T10, T11, T13, T15 | Satisfied |
+| ID     | Requirement                                                           | Implementation                                                                                     | Evidence                                                                      | Status    |
+| ------ | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | --------- |
+| FR-01  | Accept a Turkish customer review as text input                        | `src/api.py` — `ReviewRequest` model and the `/predict` endpoint                                   | T07, T08, T09                                                                 | Satisfied |
+| FR-02  | Classify a review into Positive, Neutral or Negative                  | `src/model.py` — `BaselineModel` and `BERTurkModel`, both implementing `predict(text)`             | T07; test-set evaluation in Section 40                                        | Satisfied |
+| FR-03  | Display the predicted sentiment class to the user                     | `web/index.html`, served at the service root; `src/api.py` — `PredictionResponse` returned as JSON | T07, T08, T22; Figure 8.2                                                     | Satisfied |
+| FR-04  | Reject empty or whitespace-only input with a clear validation message | `src/api.py` — validation before the model is called                                               | T10, T11, T12, T13                                                            | Satisfied |
+| FR-05  | Expose the functionality through a FastAPI REST API                   | `src/api.py`                                                                                       | T07–T22                                                                       | Satisfied |
+| FR-06  | Store each analysis result in SQLite for later retrieval              | `src/database.py`; `GET /history` in `src/api.py`                                                  | T01–T06, T16, T17, T18                                                        | Satisfied |
+| NFR-01 | A prediction within 2 seconds for a review of up to 500 characters    | Model loaded once at startup and reused across requests (`get_model`)                              | `scripts/measure_response_time.py`; 60 requests, slowest 0.212 s (Section 51) | Satisfied |
+| NFR-02 | Macro-F1 of at least 0.75 on a held-out test set                      | Fine-tuned BERTurk, selected through `config.ACTIVE_MODEL`                                         | Test-set evaluation, macro-F1 0.778 (Section 40)                              | Satisfied |
+| NFR-03 | Return a validation error without attempting classification           | `src/api.py` — `HTTPException` raised before `model.predict`                                       | T10, T11, T13, T15                                                            | Satisfied |
 
 All nine requirements are satisfied with evidence. FR-03 was recorded as only partially satisfied until Week 8: the predicted class reached the user, but through the interactive API documentation rather than through the interface described in Section 7. The web interface added in Week 8 (Section 53.1) closes that gap.
 
@@ -1101,7 +1100,7 @@ The following are the limitations of the delivered system. They are stated as th
 
 **Neutral is the weakest class.** On the held-out test set the fine-tuned model reaches a Neutral precision of 0.529, meaning that roughly half of the reviews it labels Neutral belong to another class. The confusion matrix in Section 40.3 shows why: 1147 reviews that are genuinely Positive are predicted as Neutral, against only 414 errors in the opposite direction. Borderline Positive reviews are absorbed into the Neutral class. RISK-01, recorded in Week 3, is reduced from the baseline's 0.493 but is not resolved.
 
-**The model is sensitive to spelling and abbreviation.** While testing the web interface, the abbreviated form *blmdm* was classified Negative while the full word *bilemedim* — the same meaning, written out — was classified Neutral. Customer reviews routinely contain abbreviations, missing Turkish characters and typing errors, and the training data was not normalised for any of these. The effect has been observed rather than measured; no systematic evaluation of robustness to spelling variation was carried out.
+**The model is sensitive to spelling and abbreviation.** While testing the web interface, the abbreviated form _blmdm_ was classified Negative while the full word _bilemedim_ — the same meaning, written out — was classified Neutral. Customer reviews routinely contain abbreviations, missing Turkish characters and typing errors, and the training data was not normalised for any of these. The effect has been observed rather than measured; no systematic evaluation of robustness to spelling variation was carried out.
 
 **The trained models are not distributed.** `models/` is not tracked in Git because the fine-tuned model is 423 MB. A new installation passes all tests but cannot produce a prediction until a model is trained or supplied. The step is documented and the service reports it clearly, but it remains a manual prerequisite.
 
@@ -1133,7 +1132,7 @@ The following are improvements the project could realistically take next, in the
 
 **Measure and address concurrent performance.** Single-request latency is comfortable; throughput is unknown. Measuring it would show whether the single-process CPU deployment is adequate, and if it is not, batching requests or serving the model through a dedicated inference process are the usual answers.
 
-**Measure and improve robustness to spelling variation.** Build a small set of reviews written with abbreviations, missing Turkish characters and common typing errors, measure how often the predicted class changes, and if the drop is significant, add a normalisation step before tokenisation or include such text in the training data. The *blmdm* case in Section 54 is one observation; a measurement would show whether it is representative.
+**Measure and improve robustness to spelling variation.** Build a small set of reviews written with abbreviations, missing Turkish characters and common typing errors, measure how often the predicted class changes, and if the drop is significant, add a normalisation step before tokenisation or include such text in the training data. The _blmdm_ case in Section 54 is one observation; a measurement would show whether it is representative.
 
 **Have a second person run the installation.** The reproducibility test was performed by its own author. A peer following the README without asking questions is the only way to find the instructions that are clear only to the person who wrote them.
 
@@ -1149,17 +1148,17 @@ Before the final demonstration the delivered system was verified again rather th
 
 ### 57.1 Verification Record
 
-| Check | Actual result | Status |
-| --- | --- | --- |
-| Service starts | `uvicorn api:app --reload --app-dir src` reached `Application startup complete`; the root path served the web interface | Pass |
-| Main use case — Positive | "Ürün çok kaliteli ve hızlı teslim edildi." returned **Olumlu**, model `berturk-finetuned`, result stored | Pass |
-| Main use case — Negative | "Berbat bir ürün, kesinlikle almayın." returned **Olumsuz** | Pass |
-| Main use case — Neutral | "Fena değil ama beklediğim gibi de çıkmadı." returned **Nötr** | Pass |
-| Input validation (FR-04, NFR-03) | Whitespace-only input was rejected with "Lütfen bir yorum girin.", no prediction was produced and no record was written | Pass |
-| Storage and retrieval (FR-06) | The three valid predictions appeared in the history list with their classes and timestamps; the rejected input did not | Pass |
-| Automated tests | `pytest -v` — 22 passed in 1.61 s | Pass |
-| Repository security | No credentials, API keys or tokens in the 44 tracked files or in the commit history. The database, the trained models and the virtual environment are untracked | Pass |
-| Report consistency | All 20 figure references in this report resolve to files in the repository. One filename mismatch was found during the audit and corrected: the Stage 3 record named `03-gpu-availability.png` while the file is `03-gpu-available.png` | Pass, after correction |
+| Check                            | Actual result                                                                                                                                                                                                                           | Status                 |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Service starts                   | `uvicorn api:app --reload --app-dir src` reached `Application startup complete`; the root path served the web interface                                                                                                                 | Pass                   |
+| Main use case — Positive         | "Ürün çok kaliteli ve hızlı teslim edildi." returned **Olumlu**, model `berturk-finetuned`, result stored                                                                                                                               | Pass                   |
+| Main use case — Negative         | "Berbat bir ürün, kesinlikle almayın." returned **Olumsuz**                                                                                                                                                                             | Pass                   |
+| Main use case — Neutral          | "Fena değil ama beklediğim gibi de çıkmadı." returned **Nötr**                                                                                                                                                                          | Pass                   |
+| Input validation (FR-04, NFR-03) | Whitespace-only input was rejected with "Lütfen bir yorum girin.", no prediction was produced and no record was written                                                                                                                 | Pass                   |
+| Storage and retrieval (FR-06)    | The three valid predictions appeared in the history list with their classes and timestamps; the rejected input did not                                                                                                                  | Pass                   |
+| Automated tests                  | `pytest -v` — 22 passed in 1.61 s                                                                                                                                                                                                       | Pass                   |
+| Repository security              | No credentials, API keys or tokens in the 44 tracked files or in the commit history. The database, the trained models and the virtual environment are untracked                                                                         | Pass                   |
+| Report consistency               | All 20 figure references in this report resolve to files in the repository. One filename mismatch was found during the audit and corrected: the Stage 3 record named `03-gpu-availability.png` while the file is `03-gpu-available.png` | Pass, after correction |
 
 ![Positive review](../evidence/week-09/01-demo-positive.png)
 
